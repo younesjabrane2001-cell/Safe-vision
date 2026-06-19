@@ -1,0 +1,2725 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>SafeVision</title>
+
+<!-- PWA Meta Tags -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SafeVision">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a1628">
+
+<!-- Generate icon via canvas and set it -->
+<script>
+  // Create the app icon as a canvas, then set apple-touch-icon
+  function generateIcon() {
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+
+    // Background
+    const bg = ctx.createLinearGradient(0, 0, size, size);
+    bg.addColorStop(0, '#0a1628');
+    bg.addColorStop(1, '#0d2347');
+    ctx.fillStyle = bg;
+    roundRect(ctx, 0, 0, size, size, size * 0.22);
+    ctx.fill();
+
+    // Glow
+    const glow = ctx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size*0.5);
+    glow.addColorStop(0, 'rgba(26,111,255,0.3)');
+    glow.addColorStop(1, 'rgba(26,111,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+
+    // Glasses frame
+    const gx = size * 0.12, gy = size * 0.33;
+    const gw = size * 0.76, gh = size * 0.34;
+    const lensW = size * 0.3, lensH = size * 0.28, lensR = size * 0.06;
+
+    ctx.strokeStyle = 'rgba(0,212,255,0.9)';
+    ctx.lineWidth = size * 0.03;
+    ctx.shadowColor = '#00d4ff';
+    ctx.shadowBlur = 20;
+
+    // Left lens
+    roundRectStroke(ctx, gx, gy + (gh - lensH)/2, lensW, lensH, lensR);
+    // Right lens
+    roundRectStroke(ctx, gx + gw - lensW, gy + (gh - lensH)/2, lensW, lensH, lensR);
+    // Bridge
+    ctx.beginPath();
+    ctx.moveTo(gx + lensW, gy + gh/2);
+    ctx.lineTo(gx + gw - lensW, gy + gh/2);
+    ctx.stroke();
+    // Arms
+    ctx.beginPath();
+    ctx.moveTo(gx, gy + gh/2);
+    ctx.lineTo(gx - size*0.08, gy + gh/2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(gx + gw, gy + gh/2);
+    ctx.lineTo(gx + gw + size*0.08, gy + gh/2);
+    ctx.stroke();
+
+    // Scan line inside lenses
+    ctx.shadowBlur = 8;
+    ctx.strokeStyle = 'rgba(0,212,255,0.5)';
+    ctx.lineWidth = size * 0.015;
+    const scanY = gy + gh/2 - size*0.02;
+    ctx.beginPath(); ctx.moveTo(gx + size*0.02, scanY); ctx.lineTo(gx + lensW - size*0.02, scanY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(gx + gw - lensW + size*0.02, scanY); ctx.lineTo(gx + gw - size*0.02, scanY); ctx.stroke();
+
+    // AI dots
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#00d4ff';
+    drawDot(ctx, gx + lensW*0.3, gy + gh/2 - size*0.05, size*0.018);
+    drawDot(ctx, gx + gw - lensW*0.3, gy + gh/2 - size*0.05, size*0.018);
+
+    // Text "SV" below
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'white';
+    ctx.font = `bold ${size*0.1}px -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('SafeVision', size/2, gy + gh + size*0.12);
+
+    const dataUrl = c.toDataURL('image/png');
+
+    // Set as apple-touch-icon
+    let link = document.querySelector("link[rel='apple-touch-icon']");
+    if (!link) { link = document.createElement('link'); link.rel = 'apple-touch-icon'; document.head.appendChild(link); }
+    link.href = dataUrl;
+
+    // Also set favicon
+    let fav = document.querySelector("link[rel='icon']");
+    if (!fav) { fav = document.createElement('link'); fav.rel = 'icon'; document.head.appendChild(fav); }
+    fav.href = dataUrl;
+
+    // Inject manifest with icon
+    const manifest = {
+      name: 'SafeVision',
+      short_name: 'SafeVision',
+      start_url: '.',
+      display: 'standalone',
+      background_color: '#0a1628',
+      theme_color: '#0a1628',
+      orientation: 'portrait',
+      icons: [
+        { src: dataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      ]
+    };
+    const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+    const manifestUrl = URL.createObjectURL(blob);
+    let mlink = document.querySelector("link[rel='manifest']");
+    if (!mlink) { mlink = document.createElement('link'); mlink.rel = 'manifest'; document.head.appendChild(mlink); }
+    mlink.href = manifestUrl;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function roundRectStroke(ctx, x, y, w, h, r) {
+    roundRect(ctx, x, y, w, h, r);
+    ctx.stroke();
+  }
+
+  function drawDot(ctx, x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  window.addEventListener('DOMContentLoaded', generateIcon);
+</script>
+
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --blue-deep: #0a1628;
+    --blue-mid: #0d2347;
+    --blue-bright: #1a6fff;
+    --blue-light: #4d9fff;
+    --blue-glow: #60b0ff;
+    --cyan: #00d4ff;
+    --cyan-dim: rgba(0,212,255,0.15);
+    --white: #ffffff;
+    --white-dim: rgba(255,255,255,0.85);
+    --white-muted: rgba(255,255,255,0.45);
+    --white-ghost: rgba(255,255,255,0.08);
+    --glass: rgba(255,255,255,0.06);
+    --glass-border: rgba(255,255,255,0.12);
+    --green: #00e5a0;
+    --amber: #ffb740;
+    --red: #ff4d6a;
+    --text-xl: 2rem;
+    --text-lg: 1.4rem;
+    --text-md: 1.1rem;
+    --text-sm: 0.95rem;
+    --text-xs: 0.8rem;
+    --r-lg: 20px;
+    --r-md: 14px;
+    --r-sm: 10px;
+    --r-full: 100px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: #060e1f;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100vh;
+    padding: 20px 10px 40px;
+  }
+
+  .app-container {
+    width: 100%;
+    max-width: 390px;
+    position: relative;
+  }
+
+  /* SCREEN SYSTEM */
+  .screen {
+    display: none;
+    flex-direction: column;
+    height: 100vh;
+    max-height: 844px;
+    background: var(--blue-deep);
+    position: relative;
+    overflow: hidden;
+    border-radius: 36px;
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 40px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.04);
+  }
+
+  .screen.active { display: flex; animation: fadeIn 0.35s ease; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* STATUS BAR */
+  .status-bar {
+    height: 24px;
+  }
+
+  /* NAV BAR */
+  .nav-bar {
+    display: flex;
+    align-items: center;
+    padding: 16px 20px;
+    gap: 12px;
+    position: relative;
+    z-index: 10;
+  }
+
+  .nav-bar .nav-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: var(--white);
+    flex: 1;
+    text-align: center;
+  }
+
+  .nav-btn {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    color: var(--white);
+    font-size: 1.1rem;
+    transition: all 0.2s;
+  }
+
+  .nav-btn:hover { background: var(--white-ghost); }
+
+  /* GLOW EFFECTS */
+  .glow-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(60px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* BOTTOM NAV */
+  .bottom-nav {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 14px 10px 28px;
+    background: rgba(10,22,40,0.95);
+    border-top: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px);
+    position: relative;
+    z-index: 10;
+  }
+
+  .nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    padding: 6px 14px;
+    border-radius: var(--r-md);
+    transition: all 0.2s;
+    min-width: 60px;
+  }
+
+  .nav-item.active { background: var(--cyan-dim); }
+  .nav-item .nav-icon { font-size: 1.5rem; }
+  .nav-item .nav-label { font-size: 10px; color: var(--white-muted); font-weight: 500; }
+  .nav-item.active .nav-label { color: var(--cyan); }
+
+  /* GLASS CARD */
+  .card {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--r-lg);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card-highlight {
+    background: linear-gradient(135deg, rgba(26,111,255,0.15), rgba(0,212,255,0.08));
+    border-color: rgba(26,111,255,0.3);
+  }
+
+  /* BUTTONS */
+  .btn-primary {
+    width: 100%;
+    padding: 18px;
+    background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+    border: none;
+    border-radius: var(--r-full);
+    color: var(--white);
+    font-family: 'Syne', sans-serif;
+    font-size: var(--text-md);
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.3px;
+    transition: all 0.25s;
+    box-shadow: 0 8px 30px rgba(26,111,255,0.4);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+    border-radius: inherit;
+  }
+
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(26,111,255,0.5); }
+  .btn-primary:active { transform: translateY(0); }
+
+  .btn-secondary {
+    width: 100%;
+    padding: 18px;
+    background: var(--glass);
+    border: 1.5px solid var(--glass-border);
+    border-radius: var(--r-full);
+    color: var(--white);
+    font-family: 'Syne', sans-serif;
+    font-size: var(--text-md);
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.25s;
+  }
+
+  .btn-secondary:hover { background: var(--white-ghost); border-color: rgba(255,255,255,0.25); }
+
+  .btn-icon {
+    width: 60px; height: 60px;
+    border-radius: 50%;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    font-size: 1.5rem;
+    transition: all 0.2s;
+    color: var(--white);
+  }
+
+  /* BADGE */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: var(--r-full);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+  }
+
+  .badge-green { background: rgba(0,229,160,0.15); color: var(--green); border: 1px solid rgba(0,229,160,0.3); }
+  .badge-amber { background: rgba(255,183,64,0.15); color: var(--amber); border: 1px solid rgba(255,183,64,0.3); }
+  .badge-red { background: rgba(255,77,106,0.15); color: var(--red); border: 1px solid rgba(255,77,106,0.3); }
+  .badge-blue { background: rgba(0,212,255,0.15); color: var(--cyan); border: 1px solid rgba(0,212,255,0.3); }
+
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: pulse-dot 2s infinite; }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  /* TOGGLE */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .toggle-row:last-child { border-bottom: none; }
+
+  .toggle-left { display: flex; align-items: center; gap: 14px; }
+  .toggle-icon { font-size: 1.4rem; }
+  .toggle-info { display: flex; flex-direction: column; gap: 2px; }
+  .toggle-label { color: var(--white); font-size: var(--text-sm); font-weight: 500; }
+  .toggle-desc { color: var(--white-muted); font-size: 11px; }
+
+  .toggle {
+    width: 50px; height: 28px;
+    background: rgba(255,255,255,0.15);
+    border-radius: var(--r-full);
+    position: relative;
+    cursor: pointer;
+    transition: background 0.3s;
+    flex-shrink: 0;
+  }
+
+  .toggle.on { background: var(--blue-bright); }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    width: 22px; height: 22px;
+    background: white;
+    border-radius: 50%;
+    top: 3px; left: 3px;
+    transition: transform 0.3s cubic-bezier(.34,1.56,.64,1);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+  }
+
+  .toggle.on::after { transform: translateX(22px); }
+
+  /* SLIDER */
+  .slider-row { padding: 14px 0; direction: ltr; text-align: left; }
+  .slider-header { display: flex; justify-content: space-between; margin-bottom: 10px; }
+  .slider-label { color: var(--white); font-size: var(--text-sm); font-weight: 500; }
+  .slider-value { color: var(--cyan); font-size: var(--text-sm); font-weight: 600; }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 6px;
+    background: linear-gradient(to right, var(--blue-bright) 70%, rgba(255,255,255,0.15) 70%);
+    border-radius: 10px;
+    outline: none;
+    direction: ltr;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px; height: 22px;
+    background: var(--white);
+    border-radius: 50%;
+    box-shadow: 0 2px 10px rgba(26,111,255,0.5);
+    cursor: pointer;
+  }
+
+  /* SECTION TITLE */
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--white-muted);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  /* SCROLLABLE CONTENT */
+  .scroll-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 20px;
+    scrollbar-width: none;
+  }
+
+  .scroll-content::-webkit-scrollbar { display: none; }
+
+  /* ===================== SCREEN 1: ACCUEIL ===================== */
+  #screen-home {
+    background: linear-gradient(170deg, #060e1f 0%, #0a1f40 50%, #060e1f 100%);
+    justify-content: space-between;
+    padding-bottom: 40px;
+  }
+
+  .home-glow-1 {
+    width: 300px; height: 300px;
+    background: rgba(26,111,255,0.2);
+    top: -80px; left: -80px;
+  }
+
+  .home-glow-2 {
+    width: 200px; height: 200px;
+    background: rgba(0,212,255,0.15);
+    top: 200px; right: -60px;
+  }
+
+  .home-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 60px 24px 20px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .logo-container {
+    width: 80px; height: 80px;
+    background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+    border-radius: 24px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2.2rem;
+    margin-bottom: 20px;
+    box-shadow: 0 20px 50px rgba(26,111,255,0.5), inset 0 1px 0 rgba(255,255,255,0.2);
+    animation: float 4s ease-in-out infinite;
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+
+  .app-name {
+    font-family: 'Syne', sans-serif;
+    font-size: 2.4rem;
+    font-weight: 800;
+    color: var(--white);
+    letter-spacing: -0.5px;
+    margin-bottom: 6px;
+  }
+
+  .app-name span { color: var(--cyan); }
+
+  .app-slogan {
+    color: var(--white-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+    line-height: 1.6;
+    max-width: 260px;
+  }
+
+  .glasses-visual {
+    position: relative;
+    z-index: 1;
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .glasses-frame {
+    width: 280px; height: 140px;
+    border: 2.5px solid rgba(0,212,255,0.5);
+    border-radius: 40px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, rgba(26,111,255,0.1), rgba(0,212,255,0.05));
+    box-shadow: 0 0 40px rgba(0,212,255,0.2), inset 0 0 30px rgba(26,111,255,0.1);
+    animation: glow-pulse 3s ease-in-out infinite;
+  }
+
+  @keyframes glow-pulse {
+    0%, 100% { box-shadow: 0 0 40px rgba(0,212,255,0.2), inset 0 0 30px rgba(26,111,255,0.1); }
+    50% { box-shadow: 0 0 60px rgba(0,212,255,0.35), inset 0 0 40px rgba(26,111,255,0.15); }
+  }
+
+  .glasses-bridge {
+    width: 30px; height: 3px;
+    background: rgba(0,212,255,0.5);
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .glasses-lens {
+    width: 110px; height: 80px;
+    border: 2px solid rgba(0,212,255,0.3);
+    border-radius: 20px;
+    background: rgba(0,212,255,0.05);
+    display: flex; align-items: center; justify-content: center;
+    position: absolute;
+  }
+
+  .glasses-lens:first-child { left: 18px; }
+  .glasses-lens:last-child { right: 18px; }
+
+  .scan-line {
+    width: 100%;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--cyan), transparent);
+    position: absolute;
+    animation: scan 2.5s linear infinite;
+    opacity: 0.7;
+  }
+
+  @keyframes scan {
+    0% { top: 10%; }
+    100% { top: 90%; }
+  }
+
+  .glasses-arm {
+    width: 40px; height: 3px;
+    background: rgba(0,212,255,0.4);
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  .glasses-arm.left { left: -40px; border-radius: 2px 0 0 2px; }
+  .glasses-arm.right { right: -40px; border-radius: 0 2px 2px 0; }
+
+  .ai-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--cyan);
+    position: absolute;
+    box-shadow: 0 0 10px var(--cyan);
+    animation: blink 1.5s ease-in-out infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.3; transform: scale(0.5); }
+  }
+
+  .home-actions {
+    padding: 0 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .feature-pills {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: 0 10px;
+    margin-bottom: 10px;
+  }
+
+  .pill {
+    background: var(--white-ghost);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--r-full);
+    padding: 6px 14px;
+    font-size: 11px;
+    color: var(--white-muted);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  /* ===================== SCREEN 2: DASHBOARD ===================== */
+  .dash-header {
+    padding: 20px 20px 0;
+    position: relative;
+    z-index: 1;
+  }
+
+  .dash-greeting {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--white);
+    margin-bottom: 2px;
+  }
+
+  .dash-sub { color: var(--white-muted); font-size: var(--text-sm); }
+
+  .glasses-status-card {
+    background: linear-gradient(135deg, rgba(26,111,255,0.2), rgba(0,212,255,0.1));
+    border: 1px solid rgba(26,111,255,0.3);
+    border-radius: var(--r-lg);
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .glasses-status-card::before {
+    content: '';
+    position: absolute;
+    width: 150px; height: 150px;
+    background: rgba(26,111,255,0.1);
+    border-radius: 50%;
+    right: -30px; top: -30px;
+    filter: blur(30px);
+  }
+
+  .glasses-icon-big {
+    width: 56px; height: 56px;
+    background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+    border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.6rem;
+    flex-shrink: 0;
+    box-shadow: 0 8px 20px rgba(26,111,255,0.4);
+  }
+
+  .status-info { flex: 1; }
+  .status-name { font-family: 'Syne', sans-serif; font-weight: 700; color: var(--white); font-size: 1rem; margin-bottom: 4px; }
+  .status-detail { color: var(--white-muted); font-size: var(--text-xs); }
+
+  .battery-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .batt-track {
+    flex: 1;
+    height: 6px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .batt-fill {
+    height: 100%;
+    background: linear-gradient(to right, var(--green), #00c880);
+    border-radius: 3px;
+    transition: width 0.5s;
+  }
+
+  .batt-pct { font-size: 11px; color: var(--green); font-weight: 600; }
+
+  .big-assist-btn {
+    width: 100%;
+    padding: 22px;
+    background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+    border: none;
+    border-radius: var(--r-lg);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.25s;
+    box-shadow: 0 12px 40px rgba(26,111,255,0.4);
+  }
+
+  .big-assist-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.12), transparent);
+  }
+
+  .big-assist-btn:hover { transform: translateY(-2px); box-shadow: 0 16px 50px rgba(26,111,255,0.5); }
+
+  .assist-icon {
+    width: 52px; height: 52px;
+    background: rgba(255,255,255,0.2);
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.6rem;
+    flex-shrink: 0;
+  }
+
+  .assist-text { flex: 1; text-align: left; }
+  .assist-title { font-family: 'Syne', sans-serif; font-size: 1.1rem; font-weight: 700; color: var(--white); }
+  .assist-sub { font-size: 11px; color: rgba(255,255,255,0.7); margin-top: 2px; }
+
+  .quick-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .quick-card {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--r-lg);
+    padding: 18px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .quick-card:hover { background: var(--white-ghost); transform: translateY(-2px); }
+  .quick-card-icon { font-size: 1.8rem; }
+  .quick-card-label { color: var(--white); font-size: var(--text-sm); font-weight: 600; }
+  .quick-card-sub { color: var(--white-muted); font-size: 11px; }
+
+  .notif-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .notif-item:last-child { border-bottom: none; }
+
+  .notif-icon {
+    width: 38px; height: 38px;
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+  }
+
+  .notif-blue { background: rgba(26,111,255,0.2); }
+  .notif-green { background: rgba(0,229,160,0.2); }
+  .notif-amber { background: rgba(255,183,64,0.2); }
+
+  .notif-content { flex: 1; }
+  .notif-title { color: var(--white); font-size: var(--text-sm); font-weight: 500; }
+  .notif-time { color: var(--white-muted); font-size: 11px; margin-top: 2px; }
+
+  /* ===================== SCREEN 3: NAVIGATION ===================== */
+  .map-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    margin: 0 16px;
+    border-radius: var(--r-lg);
+    background: #0d1f3a;
+    border: 1px solid var(--glass-border);
+  }
+
+  .map-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(26,111,255,0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(26,111,255,0.08) 1px, transparent 1px);
+    background-size: 30px 30px;
+  }
+
+  .map-road-h {
+    position: absolute;
+    height: 8px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 4px;
+  }
+
+  .map-road-v {
+    position: absolute;
+    width: 8px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 4px;
+  }
+
+  .map-route {
+    position: absolute;
+    background: none;
+    border: 3px dashed var(--blue-bright);
+    border-radius: 20px;
+    opacity: 0.8;
+    animation: route-dash 2s linear infinite;
+  }
+
+  @keyframes route-dash {
+    to { stroke-dashoffset: -20; }
+  }
+
+  .user-marker {
+    position: absolute;
+    width: 20px; height: 20px;
+    background: var(--cyan);
+    border-radius: 50%;
+    border: 3px solid white;
+    box-shadow: 0 0 20px var(--cyan), 0 0 40px rgba(0,212,255,0.3);
+    animation: pulse-marker 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-marker {
+    0%, 100% { box-shadow: 0 0 20px var(--cyan), 0 0 40px rgba(0,212,255,0.3); }
+    50% { box-shadow: 0 0 30px var(--cyan), 0 0 60px rgba(0,212,255,0.4); }
+  }
+
+  .user-marker::before {
+    content: '';
+    position: absolute;
+    width: 40px; height: 40px;
+    border: 2px solid rgba(0,212,255,0.4);
+    border-radius: 50%;
+    top: -12px; left: -12px;
+    animation: ripple 2s ease-in-out infinite;
+  }
+
+  @keyframes ripple {
+    0% { transform: scale(0.8); opacity: 1; }
+    100% { transform: scale(1.5); opacity: 0; }
+  }
+
+  .dest-marker {
+    position: absolute;
+    font-size: 1.8rem;
+    filter: drop-shadow(0 4px 10px rgba(26,111,255,0.5));
+    animation: bounce 1.5s ease-in-out infinite;
+  }
+
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  .obstacle-marker {
+    position: absolute;
+    font-size: 1.4rem;
+    background: rgba(255,77,106,0.2);
+    border: 2px solid rgba(255,77,106,0.5);
+    border-radius: 50%;
+    width: 40px; height: 40px;
+    display: flex; align-items: center; justify-content: center;
+    animation: warning-pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes warning-pulse {
+    0%, 100% { background: rgba(255,77,106,0.2); }
+    50% { background: rgba(255,77,106,0.35); }
+  }
+
+  .nav-info-strip {
+    display: flex;
+    gap: 10px;
+    padding: 12px 16px;
+  }
+
+  .nav-info-card {
+    flex: 1;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--r-md);
+    padding: 12px;
+    text-align: center;
+  }
+
+  .nav-info-value { font-family: 'Syne', sans-serif; font-size: 1.2rem; font-weight: 700; color: var(--white); }
+  .nav-info-unit { font-size: 10px; color: var(--white-muted); }
+
+  .voice-btn {
+    width: 70px; height: 70px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+    border: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.8rem;
+    cursor: pointer;
+    box-shadow: 0 8px 30px rgba(26,111,255,0.5);
+    animation: voice-float 3s ease-in-out infinite;
+    transition: transform 0.2s;
+  }
+
+  @keyframes voice-float {
+    0%, 100% { box-shadow: 0 8px 30px rgba(26,111,255,0.5); }
+    50% { box-shadow: 0 12px 40px rgba(26,111,255,0.7), 0 0 30px rgba(0,212,255,0.3); }
+  }
+
+  .voice-btn:active { transform: scale(0.92); }
+
+  .alert-banner {
+    margin: 0 16px;
+    background: rgba(255,77,106,0.15);
+    border: 1px solid rgba(255,77,106,0.4);
+    border-radius: var(--r-md);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    animation: alert-in 0.3s ease;
+  }
+
+  @keyframes alert-in {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .alert-text { flex: 1; }
+  .alert-title { color: var(--red); font-size: var(--text-sm); font-weight: 600; }
+  .alert-sub { color: rgba(255,77,106,0.7); font-size: 11px; }
+
+  /* ===================== SCREEN 4: OBSTACLES ===================== */
+  .obstacle-radar {
+    margin: 0 20px;
+    position: relative;
+    height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    background: rgba(13,35,71,0.8);
+    border: 1px solid var(--glass-border);
+  }
+
+  .radar-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px solid rgba(0,212,255,0.15);
+  }
+
+  .radar-sweep {
+    position: absolute;
+    width: 50%;
+    height: 2px;
+    background: linear-gradient(to right, transparent, var(--cyan));
+    top: 50%; left: 50%;
+    transform-origin: left center;
+    animation: sweep 2.5s linear infinite;
+    border-radius: 2px;
+  }
+
+  @keyframes sweep {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  .radar-center {
+    width: 10px; height: 10px;
+    background: var(--cyan);
+    border-radius: 50%;
+    position: absolute;
+    box-shadow: 0 0 15px var(--cyan);
+    z-index: 2;
+  }
+
+  .radar-blip {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--red);
+    position: absolute;
+    box-shadow: 0 0 10px var(--red);
+    animation: blip 2s ease-in-out infinite;
+  }
+
+  @keyframes blip {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.5); }
+  }
+
+  .obstacle-card {
+    background: linear-gradient(135deg, rgba(255,77,106,0.12), rgba(255,77,106,0.06));
+    border: 1px solid rgba(255,77,106,0.3);
+    border-radius: var(--r-lg);
+    padding: 20px;
+  }
+
+  .obstacle-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+
+  .obstacle-emoji {
+    font-size: 2.4rem;
+    width: 60px; height: 60px;
+    background: rgba(255,77,106,0.15);
+    border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .obstacle-title { font-family: 'Syne', sans-serif; font-size: 1.1rem; font-weight: 700; color: var(--white); }
+  .obstacle-type { color: var(--red); font-size: var(--text-xs); margin-top: 2px; font-weight: 600; }
+
+  .obstacle-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+  }
+
+  .obs-stat {
+    background: rgba(255,255,255,0.04);
+    border-radius: var(--r-sm);
+    padding: 12px;
+    text-align: center;
+    border: 1px solid var(--glass-border);
+  }
+
+  .obs-stat-value { font-family: 'Syne', sans-serif; font-size: 1.1rem; font-weight: 700; color: var(--white); }
+  .obs-stat-label { font-size: 10px; color: var(--white-muted); margin-top: 3px; }
+
+  /* ===================== SCREEN 5: PARAMÈTRES ===================== */
+  .settings-section {
+    margin-bottom: 20px;
+  }
+
+  /* ===================== SCREEN 6: PROFIL ===================== */
+  .profile-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px 24px 20px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .avatar {
+    width: 90px; height: 90px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2.4rem;
+    margin-bottom: 14px;
+    box-shadow: 0 10px 30px rgba(26,111,255,0.4);
+    border: 3px solid rgba(255,255,255,0.15);
+  }
+
+  .profile-name { font-family: 'Syne', sans-serif; font-size: 1.4rem; font-weight: 700; color: var(--white); }
+  .profile-email { color: var(--white-muted); font-size: var(--text-sm); margin-top: 3px; }
+
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 16px 0;
+  }
+
+  .stat-box {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--r-md);
+    padding: 14px;
+    text-align: center;
+  }
+
+  .stat-value { font-family: 'Syne', sans-serif; font-size: 1.2rem; font-weight: 700; color: var(--white); }
+  .stat-label { font-size: 10px; color: var(--white-muted); margin-top: 3px; }
+
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    border-radius: var(--r-md);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .menu-item:hover { background: var(--white-ghost); }
+
+  .menu-item-icon {
+    width: 42px; height: 42px;
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.2rem;
+    flex-shrink: 0;
+  }
+
+  .menu-item-content { flex: 1; }
+  .menu-item-label { color: var(--white); font-size: var(--text-sm); font-weight: 500; }
+  .menu-item-sub { color: var(--white-muted); font-size: 11px; }
+  .menu-chevron { color: var(--white-muted); font-size: 0.9rem; }
+
+  /* ===================== SCREEN 7: AIDE ===================== */
+  .help-category {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 20px;
+  }
+
+  .faq-item {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--r-md);
+    padding: 16px;
+    cursor: pointer;
+    margin-bottom: 6px;
+  }
+
+  .faq-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .faq-q { color: var(--white); font-size: var(--text-sm); font-weight: 500; }
+  .faq-chevron { color: var(--white-muted); transition: transform 0.2s; }
+
+  .support-card {
+    background: linear-gradient(135deg, rgba(26,111,255,0.15), rgba(0,212,255,0.08));
+    border: 1px solid rgba(26,111,255,0.3);
+    border-radius: var(--r-lg);
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .support-card:hover { transform: translateY(-2px); }
+
+  .support-icon {
+    width: 50px; height: 50px;
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4rem;
+    flex-shrink: 0;
+  }
+
+  .tutorial-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--r-md);
+    cursor: pointer;
+    margin-bottom: 8px;
+    transition: all 0.2s;
+  }
+
+  .tutorial-item:hover { background: var(--white-ghost); }
+  .tut-icon { font-size: 1.4rem; }
+  .tut-content { flex: 1; }
+  .tut-title { color: var(--white); font-size: var(--text-sm); font-weight: 500; }
+  .tut-duration { color: var(--white-muted); font-size: 11px; margin-top: 2px; }
+  .tut-play { color: var(--cyan); }
+
+  /* Spacer */
+  .spacer { height: 16px; }
+  .spacer-sm { height: 10px; }
+
+  /* OPTION SELECTOR BUTTONS */
+  .option-btn {
+    padding: 12px 16px;
+    border-radius: var(--r-md);
+    color: var(--white-dim);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    margin-bottom: 6px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass);
+    transition: all 0.2s;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .option-btn:hover { background: var(--white-ghost); }
+  .option-btn.active-option {
+    background: rgba(26,111,255,0.2);
+    border-color: rgba(26,111,255,0.5);
+    color: var(--white);
+    font-weight: 600;
+  }
+  .option-btn.active-option::before { content: '✓  '; color: var(--cyan); }
+
+  /* Light mode overrides for option buttons */
+  body.light-mode .option-btn { color: #1a2a4a; background: rgba(255,255,255,0.8); border-color: rgba(26,111,255,0.2); }
+  body.light-mode .option-btn:hover { background: rgba(26,111,255,0.08); }
+  body.light-mode .option-btn.active-option { background: rgba(26,111,255,0.12); border-color: rgba(26,111,255,0.5); color: #0a1628; }
+  body.light-mode .option-btn.active-option::before { color: var(--blue-bright); }
+
+  /* CHAT SCREEN */
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 16px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    scrollbar-width: none;
+  }
+  .chat-messages::-webkit-scrollbar { display: none; }
+
+  .msg-row { display: flex; gap: 10px; align-items: flex-end; }
+  .msg-row.user { flex-direction: row-reverse; }
+
+  .msg-avatar {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+  }
+  .msg-avatar.ai { background: linear-gradient(135deg, var(--blue-bright), var(--cyan)); }
+  .msg-avatar.user { background: rgba(255,255,255,0.12); }
+
+  .msg-bubble {
+    max-width: 72%;
+    padding: 12px 16px;
+    border-radius: 18px;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  .msg-bubble.ai {
+    background: rgba(26,111,255,0.15);
+    border: 1px solid rgba(26,111,255,0.25);
+    color: var(--white);
+    border-bottom-left-radius: 4px;
+  }
+  .msg-bubble.user {
+    background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+    color: white;
+    border-bottom-right-radius: 4px;
+  }
+  .msg-time { font-size: 10px; color: var(--white-muted); margin-top: 4px; text-align: right; }
+
+  .typing-indicator {
+    display: flex; gap: 5px; align-items: center;
+    padding: 12px 16px;
+    background: rgba(26,111,255,0.12);
+    border: 1px solid rgba(26,111,255,0.2);
+    border-radius: 18px;
+    border-bottom-left-radius: 4px;
+    width: fit-content;
+  }
+  .typing-dot {
+    width: 7px; height: 7px;
+    background: var(--cyan);
+    border-radius: 50%;
+    animation: typing 1.2s ease-in-out infinite;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes typing {
+    0%, 100% { transform: translateY(0); opacity: 0.4; }
+    50% { transform: translateY(-5px); opacity: 1; }
+  }
+
+  .chat-input-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px 28px;
+    background: rgba(10,22,40,0.95);
+    border-top: 1px solid var(--glass-border);
+  }
+
+  .chat-input {
+    flex: 1;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--r-full);
+    padding: 12px 18px;
+    color: var(--white);
+    font-family: 'DM Sans', sans-serif;
+    font-size: var(--text-sm);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .chat-input::placeholder { color: var(--white-muted); }
+  .chat-input:focus { border-color: rgba(26,111,255,0.5); }
+
+  .chat-send-btn {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+    border: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.1rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    box-shadow: 0 4px 14px rgba(26,111,255,0.4);
+    transition: transform 0.15s;
+  }
+  .chat-send-btn:active { transform: scale(0.9); }
+
+  .quick-replies {
+    display: flex;
+    gap: 8px;
+    padding: 0 16px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .quick-replies::-webkit-scrollbar { display: none; }
+  .quick-reply {
+    white-space: nowrap;
+    padding: 8px 14px;
+    border-radius: var(--r-full);
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    color: var(--white-dim);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .quick-reply:hover { background: rgba(26,111,255,0.2); border-color: rgba(26,111,255,0.4); color: var(--white); }
+
+  /* LIGHT MODE */
+  body.light-mode { background: #e8f0fe; }
+  body.light-mode .screen {
+    background: #f0f4ff;
+    border-color: rgba(26,111,255,0.2);
+  }
+  body.light-mode .status-bar,
+  body.light-mode .nav-bar .nav-title { color: #0a1628; }
+  body.light-mode .dash-greeting,
+  body.light-mode .toggle-label,
+  body.light-mode .slider-label,
+  body.light-mode .quick-card-label,
+  body.light-mode .notif-title,
+  body.light-mode .stat-value,
+  body.light-mode .menu-item-label,
+  body.light-mode .faq-q,
+  body.light-mode .tut-title,
+  body.light-mode .obs-stat-value,
+  body.light-mode .nav-info-value,
+  body.light-mode .assist-title,
+  body.light-mode .status-name,
+  body.light-mode .profile-name,
+  body.light-mode .section-title { color: #0a1628; }
+  body.light-mode .dash-sub,
+  body.light-mode .toggle-desc,
+  body.light-mode .quick-card-sub,
+  body.light-mode .notif-time,
+  body.light-mode .stat-label,
+  body.light-mode .menu-item-sub,
+  body.light-mode .obs-stat-label,
+  body.light-mode .nav-info-unit,
+  body.light-mode .profile-email { color: #4a5568; }
+  body.light-mode .card,
+  body.light-mode .quick-card,
+  body.light-mode .faq-item,
+  body.light-mode .tutorial-item,
+  body.light-mode .stat-box,
+  body.light-mode .nav-info-card,
+  body.light-mode .glasses-status-card { background: rgba(255,255,255,0.8); border-color: rgba(26,111,255,0.15); }
+  body.light-mode .bottom-nav { background: rgba(240,244,255,0.97); border-top-color: rgba(26,111,255,0.15); }
+  body.light-mode .nav-btn { background: rgba(26,111,255,0.08); border-color: rgba(26,111,255,0.2); color: #0a1628; }
+  body.light-mode .btn-secondary { background: rgba(255,255,255,0.9); border-color: rgba(26,111,255,0.3); color: #0a1628; }
+  body.light-mode .app-name { color: #0a1628; }
+  body.light-mode .app-slogan { color: #4a5568; }
+  body.light-mode .pill { background: rgba(26,111,255,0.08); border-color: rgba(26,111,255,0.2); color: #4a5568; }
+
+  /* Home screen light mode */
+  body.light-mode #screen-home { background: linear-gradient(170deg, #dce8ff 0%, #eaf1ff 50%, #dce8ff 100%); }
+  body.light-mode .logo-container { box-shadow: 0 20px 50px rgba(26,111,255,0.3); }
+  body.light-mode .glasses-frame {
+    border-color: rgba(26,111,255,0.5);
+    background: linear-gradient(135deg, rgba(26,111,255,0.08), rgba(0,212,255,0.04));
+    box-shadow: 0 0 40px rgba(26,111,255,0.15);
+  }
+  body.light-mode .glasses-arm { background: rgba(26,111,255,0.4); }
+  body.light-mode .glasses-bridge { background: rgba(26,111,255,0.4); }
+  body.light-mode .glasses-lens { border-color: rgba(26,111,255,0.3); background: rgba(26,111,255,0.04); }
+  body.light-mode .status-bar { color: #4a5568; }
+  body.light-mode .nav-item .nav-label { color: #4a5568; }
+  body.light-mode .nav-item.active .nav-label { color: var(--blue-bright); }
+  body.light-mode .badge-green { background: rgba(0,180,120,0.12); color: #007a50; border-color: rgba(0,180,120,0.3); }
+  body.light-mode .badge-blue { background: rgba(26,111,255,0.1); color: #1a5acc; border-color: rgba(26,111,255,0.3); }
+  body.light-mode .badge-amber { background: rgba(200,130,0,0.1); color: #a06800; border-color: rgba(200,130,0,0.3); }
+  body.light-mode .badge-red { background: rgba(200,40,60,0.1); color: #b02030; border-color: rgba(200,40,60,0.3); }
+  body.light-mode .batt-pct { color: #007a50; }
+  body.light-mode .status-name { color: #0a1628; }
+  body.light-mode .status-detail { color: #4a5568; }
+  body.light-mode .notif-icon.notif-blue { background: rgba(26,111,255,0.1); }
+  body.light-mode .notif-icon.notif-green { background: rgba(0,180,120,0.1); }
+  body.light-mode .notif-icon.notif-amber { background: rgba(200,130,0,0.1); }
+  body.light-mode .quick-card-icon { color: #0a1628; }
+  body.light-mode .support-card { background: rgba(255,255,255,0.8); border-color: rgba(26,111,255,0.2); }
+  body.light-mode .support-card div { color: #0a1628; }
+  body.light-mode .faq-q { color: #0a1628; }
+  body.light-mode .faq-chevron { color: #4a5568; }
+  body.light-mode .tut-title { color: #0a1628; }
+  body.light-mode .tut-duration { color: #4a5568; }
+  body.light-mode .tutorial-item { background: rgba(255,255,255,0.8); border-color: rgba(26,111,255,0.15); }
+  body.light-mode .obstacle-card { background: rgba(255,200,200,0.2); border-color: rgba(200,40,60,0.3); }
+  body.light-mode .obs-stat { background: rgba(255,255,255,0.7); border-color: rgba(26,111,255,0.15); }
+  body.light-mode .obs-stat-value { color: #0a1628; }
+  body.light-mode .map-container { background: #d0dff5; border-color: rgba(26,111,255,0.2); }
+  body.light-mode .map-grid { background-image: linear-gradient(rgba(26,111,255,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(26,111,255,0.12) 1px, transparent 1px); }
+  body.light-mode .nav-info-value { color: #0a1628; }
+  body.light-mode .chat-input { background: rgba(255,255,255,0.9); border-color: rgba(26,111,255,0.2); color: #0a1628; }
+  body.light-mode .chat-input::placeholder { color: #8a9ab8; }
+  body.light-mode .chat-input-bar { background: rgba(220,232,255,0.97); border-top-color: rgba(26,111,255,0.15); }
+  body.light-mode .msg-bubble.ai { background: rgba(26,111,255,0.1); border-color: rgba(26,111,255,0.2); color: #0a1628; }
+  body.light-mode .quick-reply { background: rgba(255,255,255,0.8); border-color: rgba(26,111,255,0.2); color: #1a2a4a; }
+  body.light-mode .slider-value { color: var(--blue-bright); }
+  body.light-mode .toggle { background: rgba(0,0,0,0.15); }
+  body.light-mode .toggle.on { background: var(--blue-bright); }
+  body.light-mode .toggle::after { background: white; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+  body.light-mode .card { background: rgba(255,255,255,0.85); border-color: rgba(26,111,255,0.15); }
+  body.light-mode .toggle-row { border-bottom-color: rgba(26,111,255,0.1); }
+  body.light-mode .settings-section { background: rgba(255,255,255,0.85); }
+  body.light-mode input[type="range"] { accent-color: var(--blue-bright); }
+  body.light-mode .lang-panel-wrap, body.light-mode #lang-panel, body.light-mode #voice-panel { background: transparent; }
+  body.light-mode .avatar { box-shadow: 0 10px 30px rgba(26,111,255,0.25); }
+
+  /* LARGE TEXT MODE */
+  body.large-text .toggle-label,
+  body.large-text .slider-label,
+  body.large-text .quick-card-label,
+  body.large-text .notif-title,
+  body.large-text .menu-item-label,
+  body.large-text .faq-q,
+  body.large-text .tut-title,
+  body.large-text .assist-title,
+  body.large-text .status-name,
+  body.large-text .profile-name,
+  body.large-text .dash-greeting { font-size: 1.3rem; }
+  body.large-text .toggle-desc,
+  body.large-text .quick-card-sub,
+  body.large-text .notif-time,
+  body.large-text .stat-label,
+  body.large-text .menu-item-sub,
+  body.large-text .obs-stat-label,
+  body.large-text .nav-info-unit,
+  body.large-text .profile-email,
+  body.large-text .toggle-desc { font-size: 1rem; }
+  body.large-text .nav-label { font-size: 13px; }
+  body.large-text .btn-primary,
+  body.large-text .btn-secondary { font-size: 1.25rem; padding: 22px; }
+  body.large-text .nav-info-value,
+  body.large-text .obs-stat-value,
+  body.large-text .stat-value { font-size: 1.5rem; }
+</style>
+</head>
+<body>
+<div class="app-container">
+
+  <!-- ==================== SCREEN 1: ACCUEIL ==================== -->
+  <div class="screen active" id="screen-home">
+    <div class="glow-orb home-glow-1"></div>
+    <div class="glow-orb home-glow-2"></div>
+
+    <div class="status-bar"></div>
+
+    <div class="home-header">
+      <div class="logo-container">👓</div>
+      <div class="app-name">Safe<span>Vision</span></div>
+      <div class="app-slogan"><span data-i18n="slogan">Votre assistant intelligent pour une vision augmentée au quotidien</span></div>
+    </div>
+
+    <div class="glasses-visual">
+      <div class="glasses-frame">
+        <div class="glasses-arm left"></div>
+        <div class="glasses-arm right"></div>
+        <div class="glasses-lens">
+          <div class="scan-line"></div>
+          <div class="ai-dot" style="top:20%;left:25%;animation-delay:0.3s;"></div>
+          <div class="ai-dot" style="bottom:25%;right:20%;animation-delay:0.8s;width:5px;height:5px;"></div>
+        </div>
+        <div class="glasses-bridge"></div>
+        <div class="glasses-lens">
+          <div class="scan-line" style="animation-delay:1.2s;"></div>
+          <div class="ai-dot" style="top:30%;right:25%;animation-delay:0.5s;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="feature-pills">
+      <div class="pill">🎙️ Guidage vocal</div>
+      <div class="pill">⚡ <span data-i18n="obs_sub">Détection IA</span></div>
+      <div class="pill">🛡️ Sécurité</div>
+    </div>
+
+    <div class="home-actions">
+      <button class="btn-primary" onclick="goTo('screen-dashboard')"><span data-i18n="btn_start">🚀 Commencer</span></button>
+      <button class="btn-secondary" onclick="goTo('screen-dashboard')"><span data-i18n="btn_login">🔑 Connexion</span></button>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 2: DASHBOARD ==================== -->
+  <div class="screen" id="screen-dashboard">
+    <div class="glow-orb home-glow-1" style="opacity:0.5;"></div>
+
+    <div class="status-bar"></div>
+
+    <div class="dash-header">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+        <div>
+          <div class="dash-greeting"><span data-i18n="greeting">Bonjour, Ahmed 👋</span></div>
+          <div class="dash-sub"><span data-i18n="glasses_connected">Vos lunettes sont connectées</span></div>
+        </div>
+        <div class="btn-icon" onclick="goTo('screen-profile')" style="width:44px;height:44px;font-size:1.2rem;">👤</div>
+      </div>
+    </div>
+
+    <div class="scroll-content" style="padding-bottom:20px;">
+      <!-- Glasses Status -->
+      <div class="glasses-status-card" style="margin-bottom:14px;">
+        <div class="glasses-icon-big">👓</div>
+        <div class="status-info">
+          <div class="status-name">SafeVision Pro X1</div>
+          <div class="status-detail"><span data-i18n="firmware_info">Firmware 3.2.1 • Connecté via BT</span></div>
+          <div class="battery-bar" style="margin-top:8px;">
+            <div class="batt-track"><div class="batt-fill" style="width:72%;"></div></div>
+            <span class="batt-pct">72%</span>
+          </div>
+        </div>
+        <div class="badge badge-green"><span class="dot"></span>Actif</div>
+      </div>
+
+      <!-- Activate Assistance -->
+      <button class="big-assist-btn" style="margin-bottom:14px;" onclick="goTo('screen-nav')">
+        <div class="assist-icon">🎯</div>
+        <div class="assist-text">
+          <div class="assist-title"><span data-i18n="btn_assist">Activer l'assistance</span></div>
+          <div class="assist-sub"><span data-i18n="assist_sub">Guidage audio • Détection obstacles</span></div>
+        </div>
+        <span style="color:rgba(255,255,255,0.7);font-size:1.2rem;">›</span>
+      </button>
+
+      <!-- Quick Grid -->
+      <div class="quick-grid" style="margin-bottom:14px;">
+        <div class="quick-card" onclick="goTo('screen-nav')">
+          <div class="quick-card-icon">🗺️</div>
+          <div class="quick-card-label">Navigation</div>
+          <div class="quick-card-sub"><span data-i18n="nav_sub">GPS & itinéraires</span></div>
+        </div>
+        <div class="quick-card" onclick="goTo('screen-obstacles')">
+          <div class="quick-card-icon">⚠️</div>
+          <div class="quick-card-label">Obstacles</div>
+          <div class="quick-card-sub">Détection IA</div>
+        </div>
+        <div class="quick-card" onclick="goTo('screen-settings')">
+          <div class="quick-card-icon">⚙️</div>
+          <div class="quick-card-label">Paramètres</div>
+          <div class="quick-card-sub"><span data-i18n="settings_sub">Personnaliser</span></div>
+        </div>
+        <div class="quick-card" onclick="goTo('screen-help')">
+          <div class="quick-card-icon">🆘</div>
+          <div class="quick-card-label">Aide</div>
+          <div class="quick-card-sub"><span data-i18n="help_sub">Support & FAQ</span></div>
+        </div>
+      </div>
+
+      <!-- Notifications -->
+      <div class="section-title">Notifications</div>
+      <div class="card">
+        <div class="notif-item">
+          <div class="notif-icon notif-blue">🔄</div>
+          <div class="notif-content">
+            <div class="notif-title">Mise à jour disponible</div>
+            <div class="notif-time">Firmware 3.3.0 • il y a 5 min</div>
+          </div>
+          <div class="badge badge-blue">Nouveau</div>
+        </div>
+        <div class="notif-item">
+          <div class="notif-icon notif-green">✅</div>
+          <div class="notif-content">
+            <div class="notif-title">Calibration terminée</div>
+            <div class="notif-time">Détection obstacles • il y a 1h</div>
+          </div>
+        </div>
+        <div class="notif-item">
+          <div class="notif-icon notif-amber">⚠️</div>
+          <div class="notif-content">
+            <div class="notif-title">Obstacle détecté lors de la dernière session</div>
+            <div class="notif-time">Rue Hassan II • hier</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-nav">
+      <div class="nav-item active" onclick="goTo('screen-dashboard')"><div class="nav-icon">🏠</div><div class="nav-label">Accueil</div></div>
+      <div class="nav-item" onclick="goTo('screen-nav')"><div class="nav-icon">🗺️</div><div class="nav-label">Navigation</div></div>
+      <div class="nav-item" onclick="goTo('screen-obstacles')"><div class="nav-icon">⚠️</div><div class="nav-label">Obstacles</div></div>
+      <div class="nav-item" onclick="goTo('screen-settings')"><div class="nav-icon">⚙️</div><div class="nav-label">Paramètres</div></div>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 3: NAVIGATION ==================== -->
+  <div class="screen" id="screen-nav">
+    <div class="status-bar"></div>
+    <div class="nav-bar">
+      <div class="nav-btn" onclick="goTo('screen-dashboard')">‹</div>
+      <div class="nav-title">Navigation GPS</div>
+      <div class="badge badge-green"><span class="dot"></span>Live</div>
+    </div>
+
+    <!-- Alert Banner -->
+    <div class="alert-banner" style="margin-bottom:10px;">
+      <span style="font-size:1.3rem;">⚠️</span>
+      <div class="alert-text">
+        <div class="alert-title">Obstacle détecté — 4m</div>
+        <div class="alert-sub">Trottoir obstrué sur votre gauche</div>
+      </div>
+      <button style="background:rgba(255,77,106,0.2);border:1px solid rgba(255,77,106,0.4);border-radius:8px;color:var(--red);padding:6px 10px;cursor:pointer;font-size:11px;font-weight:600;" onclick="goTo('screen-obstacles')">Voir</button>
+    </div>
+
+    <!-- Map -->
+    <div class="map-container" style="margin-bottom:10px;">
+      <div class="map-grid"></div>
+      <!-- Roads -->
+      <div class="map-road-h" style="top:40%;left:0;right:0;"></div>
+      <div class="map-road-h" style="top:70%;left:0;right:0;"></div>
+      <div class="map-road-v" style="left:30%;top:0;bottom:0;"></div>
+      <div class="map-road-v" style="left:65%;top:0;bottom:0;"></div>
+      <!-- Route -->
+      <div class="map-route" style="top:38%;left:46%;width:18%;height:34%;border-bottom:none;border-left:none;border-right:none;"></div>
+      <!-- User -->
+      <div class="user-marker" style="top:50%;left:44%;transform:translate(-50%,-50%);"></div>
+      <!-- Destination -->
+      <div class="dest-marker" style="top:15%;left:60%;">📍</div>
+      <!-- Obstacle -->
+      <div class="obstacle-marker" style="top:38%;left:35%;cursor:pointer;" onclick="goTo('screen-obstacles')">⚠️</div>
+      <!-- Info overlay -->
+      <div style="position:absolute;top:10px;left:10px;background:rgba(10,22,40,0.9);border:1px solid var(--glass-border);border-radius:10px;padding:10px 14px;backdrop-filter:blur(10px);">
+        <div style="color:var(--cyan);font-size:10px;font-weight:600;margin-bottom:2px;">DESTINATION</div>
+        <div style="color:var(--white);font-size:12px;font-weight:600;">Hôpital Ibn Sina</div>
+        <div style="color:var(--white-muted);font-size:10px;">850m restants</div>
+      </div>
+    </div>
+
+    <!-- Info Strip -->
+    <div class="nav-info-strip">
+      <div class="nav-info-card">
+        <div class="nav-info-value">850</div>
+        <div class="nav-info-unit">mètres</div>
+      </div>
+      <div class="nav-info-card">
+        <div class="nav-info-value">12</div>
+        <div class="nav-info-unit">minutes</div>
+      </div>
+      <div class="nav-info-card">
+        <div class="nav-info-value" style="color:var(--amber);">2</div>
+        <div class="nav-info-unit">obstacles</div>
+      </div>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 24px 30px;">
+      <div class="btn-icon">🔊</div>
+      <button class="voice-btn">🎙️</button>
+      <div class="btn-icon" onclick="goTo('screen-obstacles')">⚠️</div>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 4: OBSTACLES ==================== -->
+  <div class="screen" id="screen-obstacles">
+    <div class="status-bar"></div>
+    <div class="nav-bar">
+      <div class="nav-btn" onclick="goTo('screen-dashboard')">‹</div>
+      <div class="nav-title">Détection d'obstacles</div>
+      <div class="badge badge-red"><span class="dot" style="background:var(--red);"></span>Alerte</div>
+    </div>
+
+    <div class="scroll-content" style="padding-bottom:20px;">
+      <!-- Radar -->
+      <div class="obstacle-radar" style="margin-bottom:16px;">
+        <div class="radar-ring" style="width:160px;height:160px;"></div>
+        <div class="radar-ring" style="width:110px;height:110px;"></div>
+        <div class="radar-ring" style="width:60px;height:60px;"></div>
+        <div class="radar-sweep"></div>
+        <div class="radar-center"></div>
+        <div class="radar-blip" style="top:35%;left:28%;"></div>
+        <div class="radar-blip" style="top:55%;left:70%;width:7px;height:7px;background:var(--amber);box-shadow:0 0 10px var(--amber);animation-delay:0.8s;"></div>
+        <!-- Labels -->
+        <div style="position:absolute;bottom:10px;right:14px;font-size:10px;color:var(--white-muted);">5m</div>
+        <div style="position:absolute;top:10px;left:14px;font-size:10px;color:var(--white-muted);">RADAR IA</div>
+      </div>
+
+      <!-- Main Obstacle -->
+      <div class="section-title">Obstacle principal</div>
+      <div class="obstacle-card" style="margin-bottom:14px;">
+        <div class="obstacle-header">
+          <div class="obstacle-emoji">🚧</div>
+          <div>
+            <div class="obstacle-title">Trottoir obstrué</div>
+            <div class="obstacle-type">⚠️ DANGER IMMÉDIAT</div>
+          </div>
+          <div class="badge badge-red">Proche</div>
+        </div>
+        <div class="obstacle-stats">
+          <div class="obs-stat">
+            <div class="obs-stat-value" style="color:var(--red);">4m</div>
+            <div class="obs-stat-label">Distance</div>
+          </div>
+          <div class="obs-stat">
+            <div class="obs-stat-value">Gauche</div>
+            <div class="obs-stat-label">Direction</div>
+          </div>
+          <div class="obs-stat">
+            <div class="obs-stat-value" style="color:var(--amber);">97%</div>
+            <div class="obs-stat-label">Précision IA</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Secondary Obstacle -->
+      <div class="section-title">Obstacle secondaire</div>
+      <div class="card card-highlight" style="margin-bottom:16px;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div style="font-size:1.8rem;">🚗</div>
+          <div style="flex:1;">
+            <div style="color:var(--white);font-size:var(--text-sm);font-weight:600;">Véhicule garé</div>
+            <div style="color:var(--white-muted);font-size:11px;margin-top:2px;">Distance: 12m • Droite</div>
+          </div>
+          <div class="badge badge-amber">Modéré</div>
+        </div>
+      </div>
+
+      <!-- Voice Assistance -->
+      <button class="btn-primary" style="margin-bottom:10px;">🎙️ Assistance vocale — Décrire itinéraire</button>
+      <button class="btn-secondary" onclick="goTo('screen-nav')">🗺️ Voir sur la carte</button>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 5: PARAMÈTRES ==================== -->
+  <div class="screen" id="screen-settings">
+    <div class="status-bar"></div>
+    <div class="nav-bar">
+      <div class="nav-btn" onclick="goTo('screen-dashboard')">‹</div>
+      <div class="nav-title">Paramètres</div>
+      <div class="nav-btn">✏️</div>
+    </div>
+
+    <div class="scroll-content" style="padding-bottom:20px;">
+      <!-- Audio -->
+      <div class="section-title">Audio</div>
+      <div class="card settings-section">
+        <div class="slider-row" style="border-bottom:1px solid var(--glass-border);padding-bottom:16px;margin-bottom:6px;">
+          <div class="slider-header">
+            <span class="slider-label">🔊 Volume audio</span>
+            <span class="slider-value">70%</span>
+          </div>
+          <input type="range" min="0" max="100" value="70" oninput="this.previousElementSibling.children[1].textContent=this.value+'%'">
+        </div>
+        <div class="slider-row">
+          <div class="slider-header">
+            <span class="slider-label">🚨 Sensibilité des alertes</span>
+            <span class="slider-value" id="sensitivity-label">Haute</span>
+          </div>
+          <input type="range" id="sensitivity-slider" min="1" max="3" value="3">
+        </div>
+      </div>
+
+      <!-- Apparence -->
+      <div class="section-title">Apparence</div>
+      <div class="card settings-section">
+        <div class="toggle-row">
+          <div class="toggle-left">
+            <div class="toggle-icon">🌙</div>
+            <div class="toggle-info">
+              <div class="toggle-label">Mode sombre</div>
+              <div class="toggle-desc">Réduire la luminosité</div>
+            </div>
+          </div>
+          <div class="toggle on" id="dark-mode-toggle"></div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-left">
+            <div class="toggle-icon">🔆</div>
+            <div class="toggle-info">
+              <div class="toggle-label">Contraste élevé</div>
+              <div class="toggle-desc">Meilleure visibilité</div>
+            </div>
+          </div>
+          <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-left">
+            <div class="toggle-icon">📝</div>
+            <div class="toggle-info">
+              <div class="toggle-label">Texte agrandi</div>
+              <div class="toggle-desc" id="text-size-desc">Taille normale</div>
+            </div>
+          </div>
+          <div class="toggle" id="text-size-toggle"></div>
+        </div>
+      </div>
+
+      <!-- Connexions -->
+      <div class="section-title">Connexions</div>
+      <div class="card settings-section">
+        <div class="toggle-row">
+          <div class="toggle-left">
+            <div class="toggle-icon">🔵</div>
+            <div class="toggle-info">
+              <div class="toggle-label">Bluetooth</div>
+              <div class="toggle-desc">SafeVision Pro X1 connecté</div>
+            </div>
+          </div>
+          <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-left">
+            <div class="toggle-icon">📍</div>
+            <div class="toggle-info">
+              <div class="toggle-label">Localisation GPS</div>
+              <div class="toggle-desc">Toujours activée</div>
+            </div>
+          </div>
+          <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+        </div>
+      </div>
+
+      <!-- Langue -->
+      <div class="section-title">Langue & Région</div>
+      <div class="card" style="margin-bottom:6px;">
+        <div class="toggle-row" style="cursor:pointer;" onclick="togglePanel('lang-panel')">
+          <div class="toggle-left">
+            <div class="toggle-icon">🌍</div>
+            <div class="toggle-info">
+              <div class="toggle-label">Langue</div>
+              <div class="toggle-desc" id="lang-current-desc">Français (Maroc)</div>
+            </div>
+          </div>
+          <span id="lang-chevron" style="color:var(--white-muted);transition:transform 0.3s;">›</span>
+        </div>
+        <div id="lang-panel" style="display:none;padding-top:10px;border-top:1px solid var(--glass-border);margin-top:4px;">
+          <div class="option-btn active-option" data-group="lang" data-value="Français (Maroc)" onclick="selectOption(this,'lang','lang-current-desc')">🇫🇷 Français (Maroc)</div>
+          <div class="option-btn" data-group="lang" data-value="العربية (المغرب)" onclick="selectOption(this,'lang','lang-current-desc')">🇲🇦 العربية (المغرب)</div>
+        </div>
+        <div class="toggle-row" style="cursor:pointer;" onclick="togglePanel('voice-panel')">
+          <div class="toggle-left">
+            <div class="toggle-icon">🎙️</div>
+            <div class="toggle-info">
+              <div class="toggle-label">Voix IA</div>
+              <div class="toggle-desc" id="voice-current-desc">Française — Féminine</div>
+            </div>
+          </div>
+          <span id="voice-chevron" style="color:var(--white-muted);transition:transform 0.3s;">›</span>
+        </div>
+        <div id="voice-panel" style="display:none;padding-top:10px;border-top:1px solid var(--glass-border);margin-top:4px;">
+          <div class="option-btn active-option" data-group="voice" data-value="Française — Féminine" onclick="selectOption(this,'voice','voice-current-desc')">👩 Française — Féminine</div>
+          <div class="option-btn" data-group="voice" data-value="Français — Masculin" onclick="selectOption(this,'voice','voice-current-desc')">👨 Français — Masculin</div>
+          <div class="option-btn" data-group="voice" data-value="عربية — أنثى" onclick="selectOption(this,'voice','voice-current-desc')">👩 عربية — أنثى</div>
+          <div class="option-btn" data-group="voice" data-value="عربي — ذكر" onclick="selectOption(this,'voice','voice-current-desc')">👨 عربي — ذكر</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-nav">
+      <div class="nav-item" onclick="goTo('screen-dashboard')"><div class="nav-icon">🏠</div><div class="nav-label">Accueil</div></div>
+      <div class="nav-item" onclick="goTo('screen-nav')"><div class="nav-icon">🗺️</div><div class="nav-label">Navigation</div></div>
+      <div class="nav-item" onclick="goTo('screen-obstacles')"><div class="nav-icon">⚠️</div><div class="nav-label">Obstacles</div></div>
+      <div class="nav-item active" onclick="goTo('screen-settings')"><div class="nav-icon">⚙️</div><div class="nav-label">Paramètres</div></div>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 6: PROFIL ==================== -->
+  <div class="screen" id="screen-profile">
+    <div class="status-bar"></div>
+    <div class="nav-bar">
+      <div class="nav-btn" onclick="goTo('screen-dashboard')">‹</div>
+      <div class="nav-title">Mon Profil</div>
+      <div class="nav-btn">✏️</div>
+    </div>
+
+    <div class="scroll-content" style="padding-bottom:20px;">
+      <div class="profile-hero">
+        <div class="avatar">👤</div>
+        <div class="profile-name">Ahmed Benali</div>
+        <div class="profile-email">ahmed.benali@email.ma</div>
+        <div class="spacer-sm"></div>
+        <div class="badge badge-blue">✨ Membre Premium</div>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-value" style="color:var(--cyan);">142</div>
+          <div class="stat-label">Sessions</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" style="color:var(--green);">38km</div>
+          <div class="stat-label">Parcourus</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" style="color:var(--amber);">89</div>
+          <div class="stat-label">Obstacles évités</div>
+        </div>
+      </div>
+
+      <!-- Menu Items -->
+      <div class="section-title">Accessibilité</div>
+      <div class="card" style="margin-bottom:14px;">
+        <div class="menu-item">
+          <div class="menu-item-icon" style="background:rgba(26,111,255,0.2);">👁️</div>
+          <div class="menu-item-content">
+            <div class="menu-item-label">Niveau de vision</div>
+            <div class="menu-item-sub">Malvoyant modéré</div>
+          </div>
+          <span class="menu-chevron">›</span>
+        </div>
+        <div class="menu-item">
+          <div class="menu-item-icon" style="background:rgba(0,229,160,0.2);">🔊</div>
+          <div class="menu-item-content">
+            <div class="menu-item-label">Préférences audio</div>
+            <div class="menu-item-sub">Volume élevé • Voix lente</div>
+          </div>
+          <span class="menu-chevron">›</span>
+        </div>
+      </div>
+
+      <div class="section-title">Mon compte</div>
+      <div class="card" style="margin-bottom:14px;">
+        <div class="menu-item">
+          <div class="menu-item-icon" style="background:rgba(255,183,64,0.2);">📊</div>
+          <div class="menu-item-content">
+            <div class="menu-item-label">Historique d'utilisation</div>
+            <div class="menu-item-sub">142 sessions ce mois</div>
+          </div>
+          <span class="menu-chevron">›</span>
+        </div>
+        <div class="menu-item">
+          <div class="menu-item-icon" style="background:rgba(26,111,255,0.2);">🏅</div>
+          <div class="menu-item-content">
+            <div class="menu-item-label">Abonnement</div>
+            <div class="menu-item-sub">Premium • Renouvelle le 30/06</div>
+          </div>
+          <span class="menu-chevron">›</span>
+        </div>
+        <div class="menu-item" onclick="goTo('screen-help')">
+          <div class="menu-item-icon" style="background:rgba(0,212,255,0.2);">🆘</div>
+          <div class="menu-item-content">
+            <div class="menu-item-label">Aide & Support</div>
+            <div class="menu-item-sub">FAQ, tutoriels, contact</div>
+          </div>
+          <span class="menu-chevron">›</span>
+        </div>
+      </div>
+
+      <button class="btn-secondary" style="border-color:rgba(255,77,106,0.4);color:var(--red);">🚪 Se déconnecter</button>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 7: AIDE ==================== -->
+  <div class="screen" id="screen-help">
+    <div class="status-bar"></div>
+    <div class="nav-bar">
+      <div class="nav-btn" onclick="goTo('screen-dashboard')">‹</div>
+      <div class="nav-title">Aide & Support</div>
+    </div>
+
+    <div class="scroll-content" style="padding-bottom:20px;">
+      <!-- Support Cards -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px;">
+        <div class="support-card" style="flex-direction:column;align-items:flex-start;gap:10px;">
+          <div class="support-icon" style="background:rgba(26,111,255,0.2);">📞</div>
+          <div>
+            <div style="color:var(--white);font-size:var(--text-sm);font-weight:600;">Appeler</div>
+            <div style="color:var(--white-muted);font-size:11px;">Support 24/7</div>
+          </div>
+        </div>
+        <div class="support-card" style="flex-direction:column;align-items:flex-start;gap:10px;" onclick="goTo('screen-chat')">
+          <div class="support-icon" style="background:rgba(0,229,160,0.2);">💬</div>
+          <div>
+            <div style="color:var(--white);font-size:var(--text-sm);font-weight:600;">Chat IA</div>
+            <div style="color:var(--white-muted);font-size:11px;">Réponse immédiate</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tutorials -->
+      <div class="section-title">Tutoriels audio</div>
+      <div style="margin-bottom:20px;">
+        <div class="tutorial-item">
+          <div class="tut-icon">🎙️</div>
+          <div class="tut-content">
+            <div class="tut-title">Premiers pas avec SafeVision</div>
+            <div class="tut-duration">⏱ 3 min • Débutant</div>
+          </div>
+          <div class="tut-play">▶️</div>
+        </div>
+        <div class="tutorial-item">
+          <div class="tut-icon">🗺️</div>
+          <div class="tut-content">
+            <div class="tut-title">Utiliser la navigation GPS</div>
+            <div class="tut-duration">⏱ 5 min • Intermédiaire</div>
+          </div>
+          <div class="tut-play">▶️</div>
+        </div>
+        <div class="tutorial-item">
+          <div class="tut-icon">⚠️</div>
+          <div class="tut-content">
+            <div class="tut-title">Comprendre les alertes obstacles</div>
+            <div class="tut-duration">⏱ 4 min • Intermédiaire</div>
+          </div>
+          <div class="tut-play">▶️</div>
+        </div>
+        <div class="tutorial-item">
+          <div class="tut-icon">⚙️</div>
+          <div class="tut-content">
+            <div class="tut-title">Personnaliser les paramètres</div>
+            <div class="tut-duration">⏱ 6 min • Avancé</div>
+          </div>
+          <div class="tut-play">▶️</div>
+        </div>
+      </div>
+
+      <!-- FAQ -->
+      <div class="section-title">Questions fréquentes</div>
+      <div class="faq-item">
+        <div class="faq-header">
+          <div class="faq-q">Comment connecter mes lunettes ?</div>
+          <span class="faq-chevron">+</span>
+        </div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-header">
+          <div class="faq-q">Que faire si l'audio ne fonctionne pas ?</div>
+          <span class="faq-chevron">+</span>
+        </div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-header">
+          <div class="faq-q">Comment calibrer la détection d'obstacles ?</div>
+          <span class="faq-chevron">+</span>
+        </div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-header">
+          <div class="faq-q">Puis-je utiliser l'app sans connexion internet ?</div>
+          <span class="faq-chevron">+</span>
+        </div>
+      </div>
+
+      <div class="spacer"></div>
+      <div style="text-align:center;color:var(--white-muted);font-size:11px;">SafeVision v2.1.4 • Casablanca, Maroc</div>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 8: CHAT IA ==================== -->
+  <div class="screen" id="screen-chat">
+    <div class="status-bar"></div>
+    <div class="nav-bar">
+      <div class="nav-btn" onclick="goTo('screen-help')">‹</div>
+      <div style="flex:1;display:flex;align-items:center;gap:10px;">
+        <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--blue-bright),var(--cyan));display:flex;align-items:center;justify-content:center;font-size:1.1rem;box-shadow:0 4px 12px rgba(26,111,255,0.4);">🤖</div>
+        <div>
+          <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:0.95rem;color:var(--white);">Assistant SafeVision</div>
+          <div style="display:flex;align-items:center;gap:5px;"><span class="dot" style="background:var(--green);width:6px;height:6px;"></span><span style="font-size:10px;color:var(--green);">En ligne</span></div>
+        </div>
+      </div>
+      <div class="nav-btn">⋯</div>
+    </div>
+
+    <!-- Messages statiques -->
+    <div class="chat-messages">
+      <div class="msg-row">
+        <div class="msg-avatar ai">🤖</div>
+        <div>
+          <div class="msg-bubble ai">Bonjour ! Je suis votre assistant SafeVision. Comment puis-je vous aider aujourd'hui ? 👓</div>
+          <div class="msg-time">09:41</div>
+        </div>
+      </div>
+      <div class="msg-row">
+        <div class="msg-avatar ai">🤖</div>
+        <div>
+          <div class="msg-bubble ai">Je peux vous aider avec la configuration des lunettes, la navigation, la détection d'obstacles, ou toute autre question.</div>
+          <div class="msg-time">09:41</div>
+        </div>
+      </div>
+      <div class="msg-row user">
+        <div class="msg-avatar user">👤</div>
+        <div>
+          <div class="msg-bubble user">Comment connecter mes lunettes ?</div>
+          <div class="msg-time">09:42</div>
+        </div>
+      </div>
+      <div class="msg-row">
+        <div class="msg-avatar ai">🤖</div>
+        <div>
+          <div class="msg-bubble ai">Allez dans Paramètres → Bluetooth, activez-le et sélectionnez "SafeVision Pro X1" dans la liste des appareils. 🔵</div>
+          <div class="msg-time">09:42</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Suggestions -->
+    <div class="quick-replies">
+      <div class="quick-reply">🔋 Batterie faible</div>
+      <div class="quick-reply">🗺️ Problème navigation</div>
+      <div class="quick-reply">⚙️ Réinitialiser</div>
+      <div class="quick-reply">🆘 Urgence</div>
+    </div>
+
+    <!-- Input Bar (visuel uniquement) -->
+    <div class="chat-input-bar">
+      <div class="btn-icon" style="width:44px;height:44px;font-size:1.1rem;flex-shrink:0;">🎙️</div>
+      <input class="chat-input" type="text" placeholder="Écrivez votre message...">
+      <button class="chat-send-btn">➤</button>
+    </div>
+  </div>
+
+</div>
+<script>
+  function goTo(screenId) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    const target = document.getElementById(screenId);
+    if (target) {
+      target.classList.add('active');
+      target.scrollTop = 0;
+    }
+  }
+
+  // Toggle interactivity (generic ones)
+  document.querySelectorAll('.toggle:not(#dark-mode-toggle):not(#text-size-toggle)').forEach(t => {
+    t.addEventListener('click', function() { this.classList.toggle('on'); });
+  });
+
+  // FAQ expand
+  document.querySelectorAll('.faq-item').forEach(item => {
+    item.addEventListener('click', function() {
+      const chevron = this.querySelector('.faq-chevron');
+      chevron.textContent = chevron.textContent === '+' ? '−' : '+';
+    });
+  });
+
+  // Slider dynamic gradient
+  function updateSliderGradient(slider) {
+    const pct = (slider.value - slider.min) / (slider.max - slider.min) * 100;
+    const trackColor = document.body.classList.contains('light-mode')
+      ? 'rgba(26,111,255,0.15)'
+      : 'rgba(255,255,255,0.15)';
+    slider.style.background = `linear-gradient(to right, var(--blue-bright) ${pct}%, ${trackColor} ${pct}%)`;
+  }
+
+  document.querySelectorAll('input[type="range"]').forEach(slider => {
+    updateSliderGradient(slider);
+    slider.addEventListener('input', function() { updateSliderGradient(this); });
+  });
+
+  // Sensitivity slider — Basse / Moyenne / Haute
+  const sensitivitySlider = document.getElementById('sensitivity-slider');
+  const sensitivityLabel = document.getElementById('sensitivity-label');
+  const sensitivityMap = { '1': 'Basse', '2': 'Moyenne', '3': 'Haute' };
+  sensitivitySlider.addEventListener('input', function() {
+    sensitivityLabel.textContent = sensitivityMap[this.value];
+  });
+
+  // Dark mode toggle
+  const darkToggle = document.getElementById('dark-mode-toggle');
+  darkToggle.addEventListener('click', function() {
+    const isOn = this.classList.toggle('on');
+    if (isOn) {
+      document.body.classList.remove('light-mode');
+      const dmDesc = document.getElementById('dark-mode-desc');
+      if (dmDesc) dmDesc.textContent = translations[currentLang].desc_darkmode_on;
+    } else {
+      document.body.classList.add('light-mode');
+      const dmDesc = document.getElementById('dark-mode-desc');
+      if (dmDesc) dmDesc.textContent = translations[currentLang].desc_darkmode_off;
+    }
+    // Refresh all slider gradients after mode switch
+    document.querySelectorAll('input[type="range"]').forEach(s => updateSliderGradient(s));
+  });
+  // Set initial desc since dark mode starts ON
+  const darkDesc = document.querySelector('#dark-mode-toggle')?.closest('.toggle-row')?.querySelector('.toggle-desc');
+  if (darkDesc) darkDesc.id = 'dark-mode-desc', darkDesc.textContent = 'Actuellement activé';
+
+  // Large text toggle
+  const textToggle = document.getElementById('text-size-toggle');
+  textToggle.addEventListener('click', function() {
+    const isOn = this.classList.toggle('on');
+    document.body.classList.toggle('large-text', isOn);
+    const desc = document.getElementById('text-size-desc');
+    if (desc) desc.textContent = isOn ? 'Taille XXL activée' : 'Taille normale';
+  });
+
+  // Toggle expandable panels (Langue / Voix IA)
+  function togglePanel(id) {
+    const panel = document.getElementById(id);
+    const chevronId = id === 'lang-panel' ? 'lang-chevron' : 'voice-chevron';
+    const chevron = document.getElementById(chevronId);
+    const isOpen = panel.style.display !== 'none';
+    panel.style.display = isOpen ? 'none' : 'block';
+    if (chevron) chevron.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(90deg)';
+  }
+
+  // Select option in a group
+  function selectOption(el, group, descId) {
+    document.querySelectorAll(`.option-btn[data-group="${group}"]`).forEach(b => b.classList.remove('active-option'));
+    el.classList.add('active-option');
+    const desc = document.getElementById(descId);
+    if (desc) desc.textContent = el.dataset.value;
+    if (group === 'lang') {
+      const isArabic = el.dataset.value.includes('العربية');
+      applyLanguage(isArabic ? 'ar' : 'fr');
+    }
+  }
+
+  // ===================== TRANSLATION SYSTEM =====================
+  const translations = {
+    fr: {
+      // Home
+      slogan: 'Votre assistant intelligent pour une vision augmentée au quotidien',
+      btn_start: '🚀 Commencer',
+      btn_login: '🔑 Connexion',
+      pill_audio: '🎙️ Guidage vocal',
+      pill_ai: '⚡ Détection IA',
+      pill_safety: '🛡️ Sécurité',
+      // Dashboard
+      greeting: 'Bonjour, Ahmed 👋',
+      glasses_connected: 'Vos lunettes sont connectées',
+      firmware_info: 'Firmware 3.2.1 • Connecté via BT',
+      btn_assist: "Activer l'assistance",
+      assist_sub: 'Guidage audio • Détection obstacles',
+      nav_label: 'Navigation', nav_sub: 'GPS & itinéraires',
+      obs_label: 'Obstacles', obs_sub: 'Détection IA',
+      settings_label: 'Paramètres', settings_sub: 'Personnaliser',
+      help_label: 'Aide', help_sub: 'Support & FAQ',
+      section_notif: 'Notifications',
+      notif1_title: 'Mise à jour disponible', notif1_time: 'Firmware 3.3.0 • il y a 5 min',
+      notif2_title: 'Calibration terminée', notif2_time: 'Détection obstacles • il y a 1h',
+      notif3_title: "Obstacle détecté lors de la dernière session", notif3_time: 'Rue Hassan II • hier',
+      // Nav bar labels
+      nav_home: 'Accueil', nav_nav: 'Navigation', nav_obs: 'Obstacles', nav_set: 'Paramètres',
+      // Settings
+      section_audio: 'Audio',
+      label_volume: '🔊 Volume audio',
+      label_sensitivity: '🚨 Sensibilité des alertes',
+      sens_low: 'Basse', sens_mid: 'Moyenne', sens_high: 'Haute',
+      section_appearance: 'Apparence',
+      label_darkmode: 'Mode sombre', desc_darkmode_on: 'Actuellement activé', desc_darkmode_off: 'Actuellement désactivé',
+      label_contrast: 'Contraste élevé', desc_contrast: 'Meilleure visibilité',
+      label_textsize: 'Texte agrandi', desc_textsize_off: 'Taille normale', desc_textsize_on: 'Taille XXL activée',
+      section_connections: 'Connexions',
+      label_bluetooth: 'Bluetooth', desc_bluetooth: 'VisionAI Pro X1 connecté',
+      label_gps: 'Localisation GPS', desc_gps: 'Toujours activée',
+      section_lang: 'Langue & Région',
+      label_lang: 'Langue', label_voice: 'Voix IA',
+      // Profile
+      profile_premium: '✨ Membre Premium',
+      stat_sessions: 'Sessions', stat_km: 'Parcourus', stat_obs: 'Obstacles évités',
+      section_access: 'Accessibilité',
+      label_vision: 'Niveau de vision', desc_vision: 'Malvoyant modéré',
+      label_audio_pref: 'Préférences audio', desc_audio_pref: 'Volume élevé • Voix lente',
+      section_account: 'Mon compte',
+      label_history: "Historique d'utilisation", desc_history: '142 sessions ce mois',
+      label_sub: 'Abonnement', desc_sub: 'Premium • Renouvelle le 30/06',
+      label_help_menu: 'Aide & Support', desc_help_menu: 'FAQ, tutoriels, contact',
+      btn_logout: '🚪 Se déconnecter',
+      // Help
+      support_call: 'Appeler', support_call_sub: 'Support 24/7',
+      support_chat: 'Chat IA', support_chat_sub: 'Réponse immédiate',
+      section_tutorials: 'Tutoriels audio',
+      tut1: 'Premiers pas avec SafeVision', tut1_dur: '⏱ 3 min • Débutant',
+      tut2: 'Utiliser la navigation GPS', tut2_dur: '⏱ 5 min • Intermédiaire',
+      tut3: "Comprendre les alertes obstacles", tut3_dur: '⏱ 4 min • Intermédiaire',
+      tut4: 'Personnaliser les paramètres', tut4_dur: '⏱ 6 min • Avancé',
+      section_faq: 'Questions fréquentes',
+      faq1: 'Comment connecter mes lunettes ?',
+      faq2: "Que faire si l'audio ne fonctionne pas ?",
+      faq3: "Comment calibrer la détection d'obstacles ?",
+      faq4: "Puis-je utiliser l'app sans connexion internet ?",
+      // Navigation screen
+      nav_screen_title: 'Navigation GPS',
+      alert_title: 'Obstacle détecté — 4m', alert_sub: 'Trottoir obstrué sur votre gauche',
+      btn_see: 'Voir',
+      dest_label: 'DESTINATION', dest_name: 'Hôpital Ibn Sina', dest_remain: '850m restants',
+      unit_meters: 'mètres', unit_minutes: 'minutes', unit_obstacles: 'obstacles',
+      // Obstacles screen
+      obs_screen_title: "Détection d'obstacles",
+      section_main_obs: 'Obstacle principal',
+      obs_main_title: 'Trottoir obstrué', obs_main_danger: '⚠️ DANGER IMMÉDIAT',
+      obs_dist: 'Distance', obs_dir: 'Direction', obs_dir_val: 'Gauche', obs_precision: 'Précision IA',
+      section_sec_obs: 'Obstacle secondaire',
+      obs2_title: 'Véhicule garé', obs2_detail: 'Distance: 12m • Droite',
+      btn_voice_assist: '🎙️ Assistance vocale — Décrire itinéraire',
+      btn_see_map: '🗺️ Voir sur la carte',
+      // Chat
+      chat_online: 'En ligne',
+      chat_msg1: "Bonjour ! Je suis votre assistant SafeVision. Comment puis-je vous aider aujourd'hui ? 👓",
+      chat_msg2: "Je peux vous aider avec la configuration des lunettes, la navigation, la détection d'obstacles, ou toute autre question.",
+      chat_msg3: 'Comment connecter mes lunettes ?',
+      chat_msg4: 'Allez dans Paramètres → Bluetooth, activez-le et sélectionnez "SafeVision Pro X1" dans la liste des appareils. 🔵',
+      chat_placeholder: 'Écrivez votre message...',
+      qr1: '🔋 Batterie faible', qr2: '🗺️ Problème navigation', qr3: '⚙️ Réinitialiser', qr4: '🆘 Urgence',
+    },
+    ar: {
+      // Home
+      slogan: 'مساعدك الذكي لرؤية معززة في حياتك اليومية',
+      btn_start: '🚀 ابدأ الآن',
+      btn_login: '🔑 تسجيل الدخول',
+      pill_audio: '🎙️ الإرشاد الصوتي',
+      pill_ai: '⚡ كشف الذكاء الاصطناعي',
+      pill_safety: '🛡️ الأمان',
+      // Dashboard
+      greeting: 'أهلاً، أحمد 👋',
+      glasses_connected: 'نظارتك متصلة',
+      firmware_info: 'إصدار 3.2.1 • متصل عبر BT',
+      btn_assist: 'تفعيل المساعدة',
+      assist_sub: 'الإرشاد الصوتي • كشف العوائق',
+      nav_label: 'التنقل', nav_sub: 'GPS والمسارات',
+      obs_label: 'العوائق', obs_sub: 'كشف بالذكاء الاصطناعي',
+      settings_label: 'الإعدادات', settings_sub: 'تخصيص',
+      help_label: 'المساعدة', help_sub: 'الدعم والأسئلة',
+      section_notif: 'الإشعارات',
+      notif1_title: 'تحديث متاح', notif1_time: 'إصدار 3.3.0 • منذ 5 دقائق',
+      notif2_title: 'اكتملت المعايرة', notif2_time: 'كشف العوائق • منذ ساعة',
+      notif3_title: 'تم اكتشاف عائق في آخر جلسة', notif3_time: 'شارع الحسن الثاني • أمس',
+      // Nav bar
+      nav_home: 'الرئيسية', nav_nav: 'التنقل', nav_obs: 'العوائق', nav_set: 'الإعدادات',
+      // Settings
+      section_audio: 'الصوت',
+      label_volume: '🔊 مستوى الصوت',
+      label_sensitivity: '🚨 حساسية التنبيهات',
+      sens_low: 'منخفضة', sens_mid: 'متوسطة', sens_high: 'عالية',
+      section_appearance: 'المظهر',
+      label_darkmode: 'الوضع المظلم', desc_darkmode_on: 'مفعّل حالياً', desc_darkmode_off: 'معطّل حالياً',
+      label_contrast: 'تباين عالٍ', desc_contrast: 'رؤية أوضح',
+      label_textsize: 'تكبير النص', desc_textsize_off: 'حجم عادي', desc_textsize_on: 'حجم XXL مفعّل',
+      section_connections: 'الاتصالات',
+      label_bluetooth: 'بلوتوث', desc_bluetooth: 'SafeVision Pro X1 متصل',
+      label_gps: 'موقع GPS', desc_gps: 'مفعّل دائماً',
+      section_lang: 'اللغة والمنطقة',
+      label_lang: 'اللغة', label_voice: 'صوت الذكاء الاصطناعي',
+      // Profile
+      profile_premium: '✨ عضو مميز',
+      stat_sessions: 'جلسات', stat_km: 'مسافة', stat_obs: 'عوائق تم تجنبها',
+      section_access: 'إمكانية الوصول',
+      label_vision: 'مستوى الرؤية', desc_vision: 'ضعف بصر متوسط',
+      label_audio_pref: 'تفضيلات الصوت', desc_audio_pref: 'صوت عالٍ • كلام بطيء',
+      section_account: 'حسابي',
+      label_history: 'سجل الاستخدام', desc_history: '142 جلسة هذا الشهر',
+      label_sub: 'الاشتراك', desc_sub: 'مميز • يتجدد في 30/06',
+      label_help_menu: 'المساعدة والدعم', desc_help_menu: 'الأسئلة الشائعة، الدروس، التواصل',
+      btn_logout: '🚪 تسجيل الخروج',
+      // Help
+      support_call: 'اتصل', support_call_sub: 'دعم 24/7',
+      support_chat: 'دردشة ذكية', support_chat_sub: 'رد فوري',
+      section_tutorials: 'دروس صوتية',
+      tut1: 'البدء مع SafeVision', tut1_dur: '⏱ 3 دقائق • مبتدئ',
+      tut2: 'استخدام التنقل GPS', tut2_dur: '⏱ 5 دقائق • متوسط',
+      tut3: 'فهم تنبيهات العوائق', tut3_dur: '⏱ 4 دقائق • متوسط',
+      tut4: 'تخصيص الإعدادات', tut4_dur: '⏱ 6 دقائق • متقدم',
+      section_faq: 'الأسئلة الشائعة',
+      faq1: 'كيف أوصّل نظارتي؟',
+      faq2: 'ماذا أفعل إذا توقف الصوت؟',
+      faq3: 'كيف أعاير كشف العوائق؟',
+      faq4: 'هل يمكنني استخدام التطبيق بدون إنترنت؟',
+      // Navigation
+      nav_screen_title: 'التنقل GPS',
+      alert_title: 'تم اكتشاف عائق — 4م', alert_sub: 'رصيف مسدود على يسارك',
+      btn_see: 'عرض',
+      dest_label: 'الوجهة', dest_name: 'مستشفى ابن سينا', dest_remain: '850م متبقية',
+      unit_meters: 'أمتار', unit_minutes: 'دقائق', unit_obstacles: 'عوائق',
+      // Obstacles
+      obs_screen_title: 'كشف العوائق',
+      section_main_obs: 'العائق الرئيسي',
+      obs_main_title: 'رصيف مسدود', obs_main_danger: '⚠️ خطر فوري',
+      obs_dist: 'المسافة', obs_dir: 'الاتجاه', obs_dir_val: 'يسار', obs_precision: 'دقة الذكاء الاصطناعي',
+      section_sec_obs: 'العائق الثانوي',
+      obs2_title: 'سيارة متوقفة', obs2_detail: 'المسافة: 12م • يمين',
+      btn_voice_assist: '🎙️ المساعدة الصوتية — وصف المسار',
+      btn_see_map: '🗺️ عرض على الخريطة',
+      // Chat
+      chat_online: 'متصل',
+      chat_msg1: 'مرحباً! أنا مساعدك الذكي SafeVision. كيف يمكنني مساعدتك اليوم؟ 👓',
+      chat_msg2: 'يمكنني مساعدتك في إعداد النظارة، التنقل، كشف العوائق، أو أي سؤال آخر.',
+      chat_msg3: 'كيف أوصّل نظارتي؟',
+      chat_msg4: 'اذهب إلى الإعدادات → بلوتوث، فعّله واختر "SafeVision Pro X1" من قائمة الأجهزة. 🔵',
+      chat_placeholder: 'اكتب رسالتك...',
+      qr1: '🔋 البطارية منخفضة', qr2: '🗺️ مشكلة في التنقل', qr3: '⚙️ إعادة تعيين', qr4: '🆘 طوارئ',
+    }
+  };
+
+  let currentLang = 'fr';
+
+  // Map of data-i18n keys to element selectors
+  const i18nMap = {
+    slogan: '.app-slogan span[data-i18n="slogan"]',
+    btn_start: 'span[data-i18n="btn_start"]',
+    btn_login: 'span[data-i18n="btn_login"]',
+  };
+
+  function applyLanguage(lang) {
+    currentLang = lang;
+    const t = translations[lang];
+    const isAr = lang === 'ar';
+
+    // Set HTML dir for RTL
+    document.documentElement.setAttribute('dir', isAr ? 'rtl' : 'ltr');
+    document.documentElement.setAttribute('lang', lang);
+
+    // Apply all data-i18n spans
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const key = el.getAttribute('data-i18n');
+      if (t[key]) el.textContent = t[key];
+    });
+
+    // Dynamic elements not using data-i18n spans — update by selector
+    const sel = (s) => document.querySelector(s);
+    const selAll = (s) => document.querySelectorAll(s);
+
+    // Bottom nav labels
+    const navLabels = document.querySelectorAll('.nav-label');
+    if (navLabels.length >= 4) {
+      navLabels[0].textContent = t.nav_home;
+      navLabels[1].textContent = t.nav_nav;
+      navLabels[2].textContent = t.nav_obs;
+      navLabels[3].textContent = t.nav_set;
+    }
+
+    // Dashboard section title
+    document.querySelectorAll('.section-title').forEach(el => {
+      const txt = el.textContent.trim();
+      if (txt === 'Notifications' || txt === 'الإشعارات') el.textContent = t.section_notif;
+    });
+
+    // Quick cards
+    const qCards = document.querySelectorAll('.quick-card');
+    if (qCards.length >= 4) {
+      qCards[0].querySelector('.quick-card-label').textContent = t.nav_label;
+      qCards[0].querySelector('.quick-card-sub').textContent = t.nav_sub;
+      qCards[1].querySelector('.quick-card-label').textContent = t.obs_label;
+      qCards[1].querySelector('.quick-card-sub').textContent = t.obs_sub;
+      qCards[2].querySelector('.quick-card-label').textContent = t.settings_label;
+      qCards[2].querySelector('.quick-card-sub').textContent = t.settings_sub;
+      qCards[3].querySelector('.quick-card-label').textContent = t.help_label;
+      qCards[3].querySelector('.quick-card-sub').textContent = t.help_sub;
+    }
+
+    // Notifications
+    const notifTitles = document.querySelectorAll('.notif-title');
+    const notifTimes = document.querySelectorAll('.notif-time');
+    if (notifTitles[0]) notifTitles[0].textContent = t.notif1_title;
+    if (notifTimes[0]) notifTimes[0].textContent = t.notif1_time;
+    if (notifTitles[1]) notifTitles[1].textContent = t.notif2_title;
+    if (notifTimes[1]) notifTimes[1].textContent = t.notif2_time;
+    if (notifTitles[2]) notifTitles[2].textContent = t.notif3_title;
+    if (notifTimes[2]) notifTimes[2].textContent = t.notif3_time;
+
+    // Settings section titles
+    document.querySelectorAll('.section-title').forEach(el => {
+      const txt = el.textContent.trim();
+      const map = {
+        'Audio': t.section_audio, 'الصوت': t.section_audio,
+        'Apparence': t.section_appearance, 'المظهر': t.section_appearance,
+        'Connexions': t.section_connections, 'الاتصالات': t.section_connections,
+        'Langue & Région': t.section_lang, 'اللغة والمنطقة': t.section_lang,
+        'Accessibilité': t.section_access, 'إمكانية الوصول': t.section_access,
+        'Mon compte': t.section_account, 'حسابي': t.section_account,
+        'Tutoriels audio': t.section_tutorials, 'دروس صوتية': t.section_tutorials,
+        'Questions fréquentes': t.section_faq, 'الأسئلة الشائعة': t.section_faq,
+        'Obstacle principal': t.section_main_obs, 'العائق الرئيسي': t.section_main_obs,
+        'Obstacle secondaire': t.section_sec_obs, 'العائق الثانوي': t.section_sec_obs,
+        'Notifications': t.section_notif, 'الإشعارات': t.section_notif,
+      };
+      if (map[txt]) el.textContent = map[txt];
+    });
+
+    // Settings toggle labels & descs
+    const toggleLabels = document.querySelectorAll('.toggle-label');
+    const toggleDescs = document.querySelectorAll('.toggle-desc');
+    toggleLabels.forEach(el => {
+      const txt = el.textContent.trim();
+      const map = {
+        'Mode sombre': t.label_darkmode, 'الوضع المظلم': t.label_darkmode,
+        'Contraste élevé': t.label_contrast, 'تباين عالٍ': t.label_contrast,
+        'Texte agrandi': t.label_textsize, 'تكبير النص': t.label_textsize,
+        'Bluetooth': t.label_bluetooth,
+        'Localisation GPS': t.label_gps, 'موقع GPS': t.label_gps,
+        'Langue': t.label_lang, 'اللغة': t.label_lang,
+        'Voix IA': t.label_voice, 'صوت الذكاء الاصطناعي': t.label_voice,
+        'Niveau de vision': t.label_vision, 'مستوى الرؤية': t.label_vision,
+        "Préférences audio": t.label_audio_pref, 'تفضيلات الصوت': t.label_audio_pref,
+        "Historique d'utilisation": t.label_history, 'سجل الاستخدام': t.label_history,
+        'Abonnement': t.label_sub, 'الاشتراك': t.label_sub,
+        "Aide & Support": t.label_help_menu, 'المساعدة والدعم': t.label_help_menu,
+      };
+      if (map[txt]) el.textContent = map[txt];
+    });
+
+    // Slider labels
+    document.querySelectorAll('.slider-label').forEach(el => {
+      const txt = el.textContent.trim();
+      if (txt.includes('Volume') || txt.includes('مستوى')) el.textContent = t.label_volume;
+      if (txt.includes('Sensibilité') || txt.includes('حساسية')) el.textContent = t.label_sensitivity;
+    });
+
+    // Sensitivity label current value
+    const sensLabel = document.getElementById('sensitivity-label');
+    if (sensLabel) {
+      const val = document.getElementById('sensitivity-slider')?.value || '3';
+      const sensMap = { '1': t.sens_low, '2': t.sens_mid, '3': t.sens_high };
+      sensLabel.textContent = sensMap[val];
+    }
+
+    // Sensitivity slider event update for new lang
+    const sensitivitySlider = document.getElementById('sensitivity-slider');
+    if (sensitivitySlider) {
+      sensitivitySlider.onchange = sensitivitySlider.oninput = function() {
+        const sensMap = { '1': translations[currentLang].sens_low, '2': translations[currentLang].sens_mid, '3': translations[currentLang].sens_high };
+        document.getElementById('sensitivity-label').textContent = sensMap[this.value];
+      };
+    }
+
+    // Dark/text toggle descs
+    const darkModeOn = document.getElementById('dark-mode-toggle')?.classList.contains('on');
+    const dmDesc = document.getElementById('dark-mode-desc');
+    if (dmDesc) dmDesc.textContent = darkModeOn ? t.desc_darkmode_on : t.desc_darkmode_off;
+    const tsDesc = document.getElementById('text-size-desc');
+    const tsOn = document.getElementById('text-size-toggle')?.classList.contains('on');
+    if (tsDesc) tsDesc.textContent = tsOn ? t.desc_textsize_on : t.desc_textsize_off;
+
+    // Toggle descs (contrast, bluetooth, gps)
+    toggleDescs.forEach(el => {
+      const txt = el.textContent.trim();
+      const map = {
+        'Meilleure visibilité': t.desc_contrast, 'رؤية أوضح': t.desc_contrast,
+        'VisionAI Pro X1 connecté': t.desc_bluetooth, 'SafeVision Pro X1 متصل': t.desc_bluetooth,
+        'Toujours activée': t.desc_gps, 'مفعّل دائماً': t.desc_gps,
+        'Malvoyant modéré': t.desc_vision, 'ضعف بصر متوسط': t.desc_vision,
+        'Volume élevé • Voix lente': t.desc_audio_pref, 'صوت عالٍ • كلام بطيء': t.desc_audio_pref,
+        '142 sessions ce mois': t.desc_history, '142 جلسة هذا الشهر': t.desc_history,
+        'Premium • Renouvelle le 30/06': t.desc_sub, 'مميز • يتجدد في 30/06': t.desc_sub,
+        'FAQ, tutoriels, contact': t.desc_help_menu, 'الأسئلة الشائعة، الدروس، التواصل': t.desc_help_menu,
+      };
+      if (map[txt]) el.textContent = map[txt];
+    });
+
+    // Profile
+    const premiumBadge = document.querySelector('.badge-blue');
+    if (premiumBadge) premiumBadge.textContent = t.profile_premium;
+    document.querySelectorAll('.stat-label').forEach((el, i) => {
+      if (i === 0) el.textContent = t.stat_sessions;
+      if (i === 1) el.textContent = t.stat_km;
+      if (i === 2) el.textContent = t.stat_obs;
+    });
+    document.querySelectorAll('.menu-item-label').forEach(el => {
+      const txt = el.textContent.trim();
+      const map = {
+        'Niveau de vision': t.label_vision, 'مستوى الرؤية': t.label_vision,
+        "Préférences audio": t.label_audio_pref, 'تفضيلات الصوت': t.label_audio_pref,
+        "Historique d'utilisation": t.label_history, 'سجل الاستخدام': t.label_history,
+        'Abonnement': t.label_sub, 'الاشتراك': t.label_sub,
+        "Aide & Support": t.label_help_menu, 'المساعدة والدعم': t.label_help_menu,
+      };
+      if (map[txt]) el.textContent = map[txt];
+    });
+    document.querySelectorAll('.menu-item-sub').forEach(el => {
+      const txt = el.textContent.trim();
+      const map = {
+        'Malvoyant modéré': t.desc_vision, 'ضعف بصر متوسط': t.desc_vision,
+        'Volume élevé • Voix lente': t.desc_audio_pref, 'صوت عالٍ • كلام بطيء': t.desc_audio_pref,
+        '142 sessions ce mois': t.desc_history, '142 جلسة هذا الشهر': t.desc_history,
+        'Premium • Renouvelle le 30/06': t.desc_sub, 'مميز • يتجدد في 30/06': t.desc_sub,
+        'FAQ, tutoriels, contact': t.desc_help_menu, 'الأسئلة الشائعة، الدروس، التواصل': t.desc_help_menu,
+      };
+      if (map[txt]) el.textContent = map[txt];
+    });
+    const logoutBtn = document.querySelector('button.btn-secondary[style*="red"]');
+    if (logoutBtn) logoutBtn.textContent = t.btn_logout;
+
+    // Help screen
+    document.querySelectorAll('.support-card div div:first-child').forEach((el, i) => {
+      if (i === 0) el.textContent = t.support_call;
+      if (i === 1) el.textContent = t.support_chat;
+    });
+    document.querySelectorAll('.support-card div div:last-child').forEach((el, i) => {
+      if (i === 0) el.textContent = t.support_call_sub;
+      if (i === 1) el.textContent = t.support_chat_sub;
+    });
+    const tutTitles = document.querySelectorAll('.tut-title');
+    const tutDurs = document.querySelectorAll('.tut-duration');
+    const tutKeys = ['tut1','tut2','tut3','tut4'];
+    tutKeys.forEach((key, i) => {
+      if (tutTitles[i]) tutTitles[i].textContent = t[key];
+      if (tutDurs[i]) tutDurs[i].textContent = t[key+'_dur'];
+    });
+    const faqQs = document.querySelectorAll('.faq-q');
+    ['faq1','faq2','faq3','faq4'].forEach((key, i) => {
+      if (faqQs[i]) faqQs[i].textContent = t[key];
+    });
+
+    // Navigation screen
+    const navTitle = document.querySelector('#screen-nav .nav-title');
+    if (navTitle) navTitle.textContent = t.nav_screen_title;
+    const alertTitle = document.querySelector('.alert-title');
+    if (alertTitle) alertTitle.textContent = t.alert_title;
+    const alertSub = document.querySelector('.alert-sub');
+    if (alertSub) alertSub.textContent = t.alert_sub;
+    const seeBtn = document.querySelector('.alert-banner button');
+    if (seeBtn) seeBtn.textContent = t.btn_see;
+    const destLabel = document.querySelector('.map-container [style*="cyan"]');
+    if (destLabel) destLabel.textContent = t.dest_label;
+
+    // Nav info
+    const navInfoUnits = document.querySelectorAll('.nav-info-unit');
+    if (navInfoUnits[0]) navInfoUnits[0].textContent = t.unit_meters;
+    if (navInfoUnits[1]) navInfoUnits[1].textContent = t.unit_minutes;
+    if (navInfoUnits[2]) navInfoUnits[2].textContent = t.unit_obstacles;
+
+    // Obstacles screen
+    const obsTitle = document.querySelector('#screen-obstacles .nav-title');
+    if (obsTitle) obsTitle.textContent = t.obs_screen_title;
+    const obsMainTitle = document.querySelector('.obstacle-title');
+    if (obsMainTitle) obsMainTitle.textContent = t.obs_main_title;
+    const obsDanger = document.querySelector('.obstacle-type');
+    if (obsDanger) obsDanger.textContent = t.obs_main_danger;
+    const obsStatLabels = document.querySelectorAll('.obs-stat-label');
+    if (obsStatLabels[0]) obsStatLabels[0].textContent = t.obs_dist;
+    if (obsStatLabels[1]) obsStatLabels[1].textContent = t.obs_dir;
+    if (obsStatLabels[2]) obsStatLabels[2].textContent = t.obs_precision;
+    const obsDirVal = document.querySelectorAll('.obs-stat-value')[1];
+    if (obsDirVal) obsDirVal.textContent = t.obs_dir_val;
+
+    // Chat screen
+    const chatOnline = document.querySelector('#screen-chat .nav-bar span[style*="green"]');
+    if (chatOnline) chatOnline.textContent = t.chat_online;
+    const chatMsgs = document.querySelectorAll('.msg-bubble');
+    if (chatMsgs[0]) chatMsgs[0].textContent = t.chat_msg1;
+    if (chatMsgs[1]) chatMsgs[1].textContent = t.chat_msg2;
+    if (chatMsgs[2]) chatMsgs[2].textContent = t.chat_msg3;
+    if (chatMsgs[3]) chatMsgs[3].textContent = t.chat_msg4;
+    const chatInput = document.querySelector('.chat-input');
+    if (chatInput) chatInput.placeholder = t.chat_placeholder;
+    const qReplies = document.querySelectorAll('.quick-reply');
+    ['qr1','qr2','qr3','qr4'].forEach((key, i) => {
+      if (qReplies[i]) qReplies[i].textContent = t[key];
+    });
+
+    // Assist button (big)
+    const assistTitle = document.querySelector('.assist-title');
+    if (assistTitle) assistTitle.textContent = t.btn_assist;
+    const assistSub = document.querySelector('.assist-sub');
+    if (assistSub) assistSub.textContent = t.assist_sub;
+
+    // Pills
+    const pills = document.querySelectorAll('.pill');
+    if (pills[0]) pills[0].textContent = t.pill_audio;
+    if (pills[1]) pills[1].textContent = t.pill_ai;
+    if (pills[2]) pills[2].textContent = t.pill_safety;
+
+    // Obstacle voice btn and map btn
+    const voiceAssistBtn = document.querySelectorAll('#screen-obstacles .btn-primary')[0];
+    if (voiceAssistBtn) voiceAssistBtn.textContent = t.btn_voice_assist;
+    const seeMapBtn = document.querySelectorAll('#screen-obstacles .btn-secondary')[0];
+    if (seeMapBtn) seeMapBtn.textContent = t.btn_see_map;
+  }
+</script>
+</body>
+</html>
